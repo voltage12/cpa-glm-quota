@@ -1,0 +1,20 @@
+# Merge into your EXISTING CPA config.yaml. Do not replace the entire configuration.
+plugins:
+  enabled: true
+  # Retain your current plugins.dir and other configs.
+  configs:
+    glm-quota:
+      enabled: true
+      refresh-seconds: 60
+      demo: false
+      accounts:
+        - name: GLM Pro
+          region: cn
+          api-key-env: GLM_PRO_KEY
+        - name: GLM Max
+          region: global
+          api-key-env: GLM_MAX_KEY
+        # Literal key alternative (visible in CPA administrator config):
+        # - name: My GLM
+        #   region: cn
+        #   api-key: "YOUR_REAL_GLM_KEY"

@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GLM Coding Plan · 额度面板</title>
+<style>
+:root{color-scheme:light dark;--bg:#f4f6fa;--card:#fff;--soft:#f1f4f9;--border:#e0e5ef;--ink:#182337;--muted:#65748b;--blue:#3569e6;--green:#168267;--amber:#aa680d;--red:#c03b50;--shadow:0 8px 32px rgba(28,44,69,.06)}
+@media(prefers-color-scheme:dark){:root{--bg:#11151d;--card:#1b222f;--soft:#242d3e;--border:#344054;--ink:#e4eaf3;--muted:#a4b1c3;--blue:#8aaaff;--green:#5cd4ad;--amber:#f4bc67;--red:#ff8493;--shadow:none}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 system-ui,-apple-system,"Noto Sans SC",sans-serif}main{max-width:1150px;margin:0 auto;padding:clamp(20px,4vw,52px)}header{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;margin-bottom:26px}h1{font-size:30px;line-height:1.22;letter-spacing:-.7px;margin:4px 0 8px}h2{margin:0;font-size:20px;overflow-wrap:anywhere}.eyebrow{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--blue);font-weight:700}.sub,.muted{color:var(--muted)}.actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}button{border:1px solid var(--border);border-radius:10px;padding:9px 15px;font:inherit;font-weight:600;background:var(--card);color:var(--ink);cursor:pointer}button.primary{background:var(--blue);border-color:var(--blue);color:#fff}button:disabled{opacity:.55;cursor:wait}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px}.card{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:24px;box-shadow:var(--shadow)}.topline{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:20px}.tag{background:var(--soft);border-radius:999px;padding:3px 11px;font-size:12px;color:var(--muted);white-space:nowrap}.window{margin:16px 0 21px}.row{display:flex;justify-content:space-between;align-items:baseline;gap:10px}.window-label{font-weight:600}.value{font-size:29px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-1px}.label-small{font-size:12px;font-weight:400;color:var(--muted);letter-spacing:0}.track{height:10px;background:var(--soft);border-radius:20px;overflow:hidden;margin:8px 0}.fill{height:100%;border-radius:20px;background:var(--green);transition:width .25s ease}.fill.warn{background:var(--amber)}.fill.danger{background:var(--red)}.caption{font-size:12px;color:var(--muted);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}.foot{border-top:1px solid var(--border);padding-top:13px;color:var(--muted);font-size:12px}.alert,.auth,.empty{border:1px solid var(--border);padding:16px 20px;border-radius:12px;margin-bottom:16px;background:var(--card)}.alert{color:var(--red);border-color:var(--red)}.demo{color:var(--amber);border-color:var(--amber)}.status{color:var(--muted);font-size:12px;margin-bottom:16px}.auth label{display:block;font-weight:600;margin-bottom:6px}.auth-line{display:flex;gap:9px;flex-wrap:wrap}.auth input{min-width:180px;flex:1;border:1px solid var(--border);border-radius:9px;padding:10px;background:var(--bg);color:var(--ink);font:inherit}.auth p{margin:0 0 10px}.err{color:var(--red);padding:9px 0;overflow-wrap:anywhere}.unknown{color:var(--muted);margin:9px 0}.summary{margin-top:24px;font-size:12px;color:var(--muted)}[hidden]{display:none!important}@media(max-width:600px){header{flex-wrap:wrap}.actions{justify-content:flex-start}.card{padding:19px}h1{font-size:25px}}
+</style>
+</head>
+<body><main>
+<header><div><div class="eyebrow">Subscription monitor · GLM</div><h1>GLM Coding Plan</h1><div class="sub">各账号独立额度 · 5 小时 / 周窗口</div></div><div class="actions"><button id="authBtn">管理认证</button><button class="primary" id="refresh">刷新</button></div></header>
+<section class="auth" id="auth" hidden><label for="key">CPA 管理密钥</label><p class="muted">使用当前 CPA 管理会话，或手动输入管理密钥（不是 GLM Key）。手动输入的密钥只保留在当前页面内存。</p><div class="auth-line"><input id="key" type="password" autocomplete="off" placeholder="Management key"><button id="login" class="primary">连接</button></div></section>
+<div class="alert" role="alert" id="error" hidden></div><div class="alert demo" id="demo" hidden>演示模式 · 以下是模拟数据，未请求智谱接口。</div>
+<div class="status" id="status" aria-live="polite">正在加载…</div>
+<div class="grid" id="cards" aria-live="polite"></div>
+<p class="summary">数据来自服务商套餐监控接口，不是 CPA 的本地 Token 统计。同账号的多个 Key 可能共享同一份套餐额度。窗口缺失时不会把未知数据解释成 0% 已用。</p>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+let manualKey="",busy=false,refreshSeconds=60,lastSnapshot=null,timer=null;
+const origin=location.origin;
+function rememberedKey(){
+  // Documented CPAMC same-origin remembered session only. Never scan storage or
+  // try other providers/legacy formats, never persist or transmit this key elsewhere.
+  try{
+    if(localStorage.getItem("isLoggedIn")!=="true")return "";
+    const raw=localStorage.getItem("cli-proxy-auth");
+    if(!raw||!raw.startsWith("enc::v2::"))return "";
+    const salt=new TextEncoder().encode("cli-proxy-api-webui::secure-storage|"+location.host);
+    const bytes=Uint8Array.from(atob(raw.slice(9)),ch=>ch.charCodeAt(0));
+    for(let i=0;i<bytes.length;i++)bytes[i]^=salt[i%salt.length];
+    const obj=JSON.parse(new TextDecoder().decode(bytes)).state;
+    if(!obj||obj.rememberPassword!==true||typeof obj.managementKey!=="string")return "";
+    const api=new URL(obj.apiBase,origin);
+    return api.origin===origin?obj.managementKey:"";
+  }catch{return ""}
+}
+function el(tag,cls,txt){const x=document.createElement(tag);if(cls)x.className=cls;if(txt!==undefined)x.textContent=txt;return x}
+function fmtTime(iso){if(!iso)return "未提供";const dt=new Date(iso);return Number.isNaN(dt.valueOf())?"未知":dt.toLocaleString("zh-CN",{hour12:false})}
+function addWindow(card,title,w){
+  const block=el("div","window");card.append(block);
+  const row=el("div","row");block.append(row);row.append(el("span","window-label",title));
+  if(!w||!Number.isFinite(w.remaining_percent)||!Number.isFinite(w.used_percent)){block.append(el("div","unknown","未返回该窗口额度"));return}
+  const pct=Math.max(0,Math.min(100,w.remaining_percent));
+  const value=el("span","value",pct.toFixed(1)+"%");value.append(el("span","label-small"," 剩余"));row.append(value);
+  const track=el("div","track");track.setAttribute("role","progressbar");track.setAttribute("aria-label",title+"剩余额度");track.setAttribute("aria-valuenow",pct);track.setAttribute("aria-valuemin","0");track.setAttribute("aria-valuemax","100");
+  const fill=el("div","fill"+(pct<10?" danger":pct<30?" warn":""));fill.style.width=pct+"%";track.append(fill);block.append(track);
+  const cap=el("div","caption");cap.append(el("span","","已用 "+w.used_percent.toFixed(1)+"%"));
+  const reset=el("span","","重置："+fmtTime(w.reset_at));if(w.reset_at){reset.dataset.reset=w.reset_at;}cap.append(reset);block.append(cap);
+}
+function tick(){
+ for(const x of document.querySelectorAll("[data-reset]")){
+  const delta=Date.parse(x.dataset.reset)-Date.now();const mins=Math.max(0,Math.ceil(delta/60000));
+  const duration=delta<=0?"已到重置时间":(mins>=1440?Math.floor(mins/1440)+"天 ":"")+Math.floor(mins%1440/60)+"小时 "+mins%60+"分";
+  x.textContent="重置："+fmtTime(x.dataset.reset)+" ("+duration+")";
+ }
+}
+function render(s){
+ lastSnapshot=s;$("demo").hidden=!s.demo;$("cards").replaceChildren();
+ if(!s.accounts.length){$("cards").append(el("div","empty","尚未配置账号。请在 CPA 插件管理中编辑 glm-quota 的 accounts，或参考安装包的 config.example.yaml。"));return}
+ for(const a of s.accounts){
+  const card=el("article","card");const top=el("div","topline");top.append(el("h2","",a.name),el("span","tag",a.region==="cn"?"国内 CN":"国际 Global"));card.append(top);
+  if(a.error)card.append(el("div","err",(a.stale?"旧数据 · ":"")+a.error));
+  addWindow(card,"5 小时窗口",a.five_hour);addWindow(card,"本周额度",a.weekly);
+  card.append(el("div","foot",a.fetched_at?"上次成功查询："+fmtTime(a.fetched_at):"尚未成功查询"));
+  $("cards").append(card)
+ }tick()
+}
+async function req(path,key,extra={}){
+ const target=new URL(path,origin);
+ if(target.origin!==origin)throw Error("拒绝跨域管理请求");
+ const r=await fetch(target,{method:"GET",headers:{"Authorization":"Bearer "+key,...extra},cache:"no-store",redirect:"error",signal:AbortSignal.timeout(15000)});
+ if(r.status===401||r.status===403){const e=Error("CPA 管理认证失败，请重新输入管理密钥。");e.auth=true;throw e}
+ if(!r.ok)throw Error("CPA 请求失败 (HTTP "+r.status+")");
+ return r.json()
+}
+function schedule(){clearTimeout(timer);timer=setTimeout(()=>{if(!document.hidden)load();else schedule()},refreshSeconds*1000)}
+async function load(){
+ if(busy)return;const key=manualKey||rememberedKey();
+ if(!key){$("auth").hidden=false;$("status").textContent="需要 CPA 管理认证";return}
+ busy=true;$("refresh").disabled=true;$("error").hidden=true;$("status").textContent="正在获取额度…";
+ try{
+  const list=await req("/v8/management/plugins",key);
+  const entry=list.plugins?.find(p=>p.id==="glm-quota");
+  if(!entry||!entry.effective_enabled||!Number.isSafeInteger(entry.runtime_generation)||entry.runtime_generation<=0)throw Error("插件尚未启用，或 CPA 版本不支持隔离插件路由。");
+  const headers={"X-CPA-Plugin-Generation":String(entry.runtime_generation)};
+  if(/^[0-9a-f]{64}$/i.test(entry.artifact_sha256||""))headers["X-CPA-Plugin-SHA256"]=entry.artifact_sha256;
+  const data=await req("/v8/management/plugin-routes/glm-quota/plugins/glm-quota/usage",key,headers);
+  if(!Array.isArray(data.accounts))throw Error("无效的额度数据格式");
+  refreshSeconds=Math.max(30,Math.min(3600,Number(data.refresh_seconds)||60));
+  render(data);$("auth").hidden=true;
+  $("status").textContent="每 "+refreshSeconds+" 秒自动检查 · 服务端缓存 "+refreshSeconds+" 秒";
+ }catch(e){$("error").textContent=String(e.message||"加载失败");$("error").hidden=false;$("status").textContent=lastSnapshot?"保留上次显示的数据，请重新刷新":"加载失败";if(e.auth){manualKey="";$("auth").hidden=false;}}
+ finally{busy=false;$("refresh").disabled=false;schedule()}
+}
+$("authBtn").onclick=()=>$("auth").hidden=!$("auth").hidden;
+$("login").onclick=()=>{manualKey=$("key").value.trim();$("key").value="";load()};
+$("key").onkeydown=e=>{if(e.key==="Enter")$("login").click()};
+$("refresh").onclick=load;
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)load()});
+setInterval(tick,30000);load();
+</script>
+</body></html>

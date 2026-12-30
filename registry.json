@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "plugins": [
+    {
+      "id": "glm-quota",
+      "name": "GLM Coding Plan",
+      "description": "Independent read-only dashboard for GLM Coding Plan 5h and weekly quota, with multi-account support.",
+      "author": "voltage12",
+      "repository": "https://github.com/voltage12/cpa-glm-quota",
+      "homepage": "https://github.com/voltage12/cpa-glm-quota",
+      "tags": ["Management", "GLM", "Quota"]
+    }
+  ]
+}
