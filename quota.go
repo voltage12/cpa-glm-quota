@@ -169,7 +169,7 @@ func parseQuota(raw []byte) (five, week *quotaWindow, err error) {
 		return nil, nil, errors.New("上游业务请求失败")
 	}
 	for _, l := range envelope.Data.Limits {
-		if l.Type != "TOKENS_LIMIT" {
+		if l.Type != "TOKENS_LIMIT" && l.Type != "CREDIT_LIMIT" {
 			continue
 		}
 		u, okU := number(l.Unit)

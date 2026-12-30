@@ -62,7 +62,7 @@ func handle(method string, raw []byte) (any, error) {
 			"schema_version": 6, // Raw JSON management response, compatible with the v8 host.
 			"metadata": map[string]any{
 				"Name":             "GLM Coding Plan",
-				"Version":          "0.1.0",
+				"Version":          "0.1.1",
 				"Author":           "voltage12",
 				"GitHubRepository": "https://github.com/voltage12/cpa-glm-quota",
 				"ConfigFields": []map[string]any{

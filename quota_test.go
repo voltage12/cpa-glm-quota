@@ -19,6 +19,35 @@ func TestParseQuota(t *testing.T) {
 		t.Fatalf("unexpected parse: %#v %#v %v", f, w, e)
 	}
 }
+
+// Current credit-based plans use CREDIT_LIMIT, with the same explicit window
+// identifiers and used percentage as legacy token plans.
+const creditFixture = `{"code":200,"data":{"limits":[{"type":"CREDIT_LIMIT","unit":6,"number":1,"usage":10000,"percentage":37},{"type":"TIME_LIMIT","unit":5,"number":1,"percentage":99},{"type":"CREDIT_LIMIT","unit":3,"number":5,"usage":2000,"percentage":26}]}}`
+
+func TestCreditQuota(t *testing.T) {
+	f, w, e := parseQuota([]byte(creditFixture))
+	if e != nil || f == nil || w == nil || f.Used != 26 || f.Remaining != 74 || w.Used != 37 || w.Remaining != 63 || f.ResetAt != nil || w.ResetAt != nil {
+		t.Fatalf("unexpected credit parse: %#v %#v %v", f, w, e)
+	}
+}
+func TestCreditAccountThroughDashboard(t *testing.T) {
+	old := monitorClient
+	defer func() { monitorClient = old }()
+	monitorClient = &http.Client{Transport: fakeTransport(func(r *http.Request) (*http.Response, error) {
+		if r.URL.String() != endpoint("cn") || r.Header.Get("Authorization") != "credit-test-key" {
+			t.Error("wrong endpoint or authentication")
+			return response(401, ""), nil
+		}
+		return response(200, creditFixture), nil
+	})}
+	var d dashboard
+	d.reset(config{Accounts: []account{{Name: "Lite", Region: "cn", Key: "credit-test-key"}}})
+	got := d.snapshot()
+	if len(got.Accounts) != 1 || got.Accounts[0].Error != "" || got.Accounts[0].FiveHour == nil || got.Accounts[0].Weekly == nil || got.Accounts[0].FiveHour.Used != 26 || got.Accounts[0].Weekly.Used != 37 || got.Accounts[0].FetchedAt == nil {
+		t.Fatalf("credit account not displayed: %#v", got)
+	}
+}
+
 func TestQuotaUnknownAndErrors(t *testing.T) {
 	for _, v := range []string{
 		`{"success":false,"code":401,"msg":"secret"}`,

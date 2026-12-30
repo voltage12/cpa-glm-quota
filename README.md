@@ -1,4 +1,4 @@
-# GLM Coding Plan for CLIProxyAPI (0.1.0)
+# GLM Coding Plan for CLIProxyAPI (0.1.1)
 
 面向 CLIProxyAPI v8 的独立 **管理页面插件**，不是新的模型 Provider，也不改 Quota Management。使用 Go + 原生 HTML/CSS/JS，单个动态库，无需再启动一个 Web 服务。
 
@@ -24,7 +24,7 @@ plugins:
       demo: true
 ~~~
 
-重启或重新加载 CPA，进入插件商店刷新，选择 GLM Coding Plan 安装。当前 v0.1.0 Release 仅提供 Linux amd64 glibc 2.34+；先以演示模式验证，再按后文配置真实 Key。
+重启或重新加载 CPA，进入插件商店刷新，选择 GLM Coding Plan 安装。当前 v0.1.1 Release 仅提供 Linux amd64 glibc 2.34+；先以演示模式验证，再按后文配置真实 Key。
 
 ## 安装（官方 CPA v8.1.41 / Linux amd64）
 
@@ -91,7 +91,7 @@ make build
 ## 数据和风险
 
 - API：GET /api/monitor/usage/quota/limit（参考智谱官方插件与 glm-quota 页面）。优先裸 Authorization，确切认证失败才试 Bearer。请求带 8 秒超时、禁止重定向和限制响应大小。仅限官方固定 HTTPS 域名。
-- 按明确的 TOKENS_LIMIT + unit=3, number=5 或 unit=6, number=1 区分窗口，不根据数组顺序猜测；接口改变时显示未知/错误。未调用真实账号，个人/团队套餐的具体返回包括组织/项目维度可能不同；初版仅支持个人套餐 API Key。
+- 按明确的 TOKENS_LIMIT（旧套餐）或 CREDIT_LIMIT（新版积分套餐）+ unit=3, number=5 或 unit=6, number=1 区分窗口，不根据数组顺序猜测；接口改变时显示未知/错误。未调用真实账号，个人/团队套餐的具体返回包括组织/项目维度可能不同；初版仅支持个人套餐 API Key。
 - 使用自己的账号进行查询。Monitor 接口虽然有官方查询插件使用，但不是稳定公开 API，可能调整。不要把 5h/周百分比相加，也不要当成绝对 Token 数。
 - 插件在 CPA 进程内运行，是可信原生代码而非沙箱。建议先在临时 CPA 实例测试；移除前关闭插件或停止服务，不直接覆盖运行中的动态库。不需要把管理 API 暴露给公网。
 - 卸载时，停用插件并重启 CPA，移除对应库和自己的 plugins.configs.glm-quota 配置；保留其它配置。
