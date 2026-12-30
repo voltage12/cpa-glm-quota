@@ -8,7 +8,12 @@
       "author": "voltage12",
       "repository": "https://github.com/voltage12/cpa-glm-quota",
       "homepage": "https://github.com/voltage12/cpa-glm-quota",
-      "tags": ["Management", "GLM", "Quota"]
+      "tags": [
+        "Management",
+        "GLM",
+        "Quota"
+      ],
+      "version": "0.1.0"
     }
   ]
 }
